@@ -8,6 +8,7 @@ use tracing_subscriber::{
 mod alias;
 mod autofetch;
 mod bucket;
+mod bun_native;
 mod cache;
 mod cat;
 mod checkup;
@@ -48,7 +49,7 @@ use crate::Result;
     long_about = format!("{}
 
 If you find any bugs or have a feature request, please open an issue on
-GitHub: https://github.com/vincentmathis/bagger/issues", crate_description!()),
+GitHub: https://github.com/DarbotLM/scooper/issues", crate_description!()),
     subcommand_required = true,
     arg_required_else_help = true,
     max_term_width = 100,
@@ -71,6 +72,12 @@ pub enum Command {
     Alias(alias::Args),
     Autofetch(autofetch::Args),
     Bucket(bucket::Args),
+    /// Run Bun, or use --native for Scooper's embedded JavaScript runtime
+    #[command(disable_help_flag = true)]
+    Bun {
+        #[arg(trailing_var_arg = true, allow_hyphen_values = true)]
+        args: Vec<std::ffi::OsString>,
+    },
     Cache(cache::Args),
     Cat(cat::Args),
     Checkup(checkup::Args),
@@ -113,10 +120,14 @@ pub fn start() -> Result<()> {
     // logger) or parses args — stdout is the candidate protocol here.
     clap_complete::CompleteEnv::with_factory(Cli::command).complete();
 
-    // User aliases (`bagger alias add ll "list -u"`) expand before parsing;
+    // User aliases (`scooper alias add ll "list -u"`) expand before parsing;
     // builtins always win over aliases.
-    let args = Cli::try_parse_from(alias::expand_argv(std::env::args_os().collect()))
-        .unwrap_or_else(|e| e.exit());
+    let argv = alias::expand_argv(std::env::args_os().collect());
+    // Preserve literal "--" and script arguments before clap consumes them.
+    if argv.get(1).and_then(|s| s.to_str()) == Some("bun") {
+        return run_bun(&argv[2..]);
+    }
+    let args = Cli::try_parse_from(argv).unwrap_or_else(|e| e.exit());
 
     let session = Session::default();
     // The `debug` config raises the log floor, mirroring upstream's
@@ -127,13 +138,17 @@ pub fn start() -> Result<()> {
     }
     setup_logger(level)?;
 
-    let user_agent = format!("Scoop/1.0 (+https://scoop.sh/) bagger/{}", crate_version!());
+    let user_agent = format!(
+        "Scoop/1.0 (+https://scoop.sh/) scooper/{}",
+        crate_version!()
+    );
     let _ = session.set_user_agent(&user_agent);
 
     match args.command {
         Command::Alias(args) => alias::execute(args, &session),
         Command::Autofetch(args) => autofetch::execute(args, &session),
         Command::Bucket(args) => bucket::execute(args, &session),
+        Command::Bun { args } => run_bun(&args),
         Command::Cache(args) => cache::execute(args, &session),
         Command::Cat(args) => cat::execute(args, &session),
         Command::Checkup(args) => checkup::execute(args, &session),
@@ -166,6 +181,25 @@ pub fn start() -> Result<()> {
     }
 }
 
+fn run_bun(args: &[std::ffi::OsString]) -> Result<()> {
+    use anyhow::Context;
+    if args.first().is_some_and(|arg| arg == "--native") {
+        return bun_native::run(&args[1..]);
+    }
+    let scooper = std::env::current_exe()?;
+    let runtime = scooper.with_file_name("runtime").join("bun.exe");
+    let bun = if runtime.is_file() {
+        runtime
+    } else {
+        "bun".into()
+    };
+    let status = std::process::Command::new(bun)
+        .args(args)
+        .status()
+        .context("Could not start Bun. Install the native Bun runtime and add it to PATH")?;
+    std::process::exit(status.code().unwrap_or(1));
+}
+
 fn setup_logger(level_filter: LevelFilter) -> Result<()> {
     // filter for low-level/depedency logs
     let low_level_filter = match level_filter {
@@ -181,9 +215,9 @@ fn setup_logger(level_filter: LevelFilter) -> Result<()> {
         .with_default_directive(level_filter.into())
         .from_env()?;
 
-    // The custom `BAGGER_LOG_LEVEL` environment variable was introduced to set the
-    // log level for bagger since the first version.
-    if let Ok(level) = std::env::var("BAGGER_LOG_LEVEL") {
+    // The custom `SCOOPER_LOG_LEVEL` environment variable was introduced to set the
+    // log level for scooper since the first version.
+    if let Ok(level) = std::env::var("SCOOPER_LOG_LEVEL") {
         layer_env_filter = layer_env_filter.add_directive(format!("scoop_rs={level}").parse()?);
     }
 

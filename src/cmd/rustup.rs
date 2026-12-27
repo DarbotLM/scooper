@@ -197,7 +197,7 @@ impl RustupApp {
         let exe = self.bin("rustup");
         if !exe.exists() {
             anyhow::bail!(
-                "rustup not found at {}. Reinstall with 'bagger install {}'.",
+                "rustup not found at {}. Reinstall with 'scooper install {}'.",
                 exe.display(),
                 self.app
             );
@@ -432,7 +432,7 @@ pub fn mxc_config(rustup: &RustupApp, o: &MxcOptions) -> serde_json::Value {
     readwrite.extend(rw.iter().map(|p| s(p)));
     let mut cfg = serde_json::json!({
         "version": "1.0.0",
-        "containerId": "bagger-rustup",
+        "containerId": "scooper-rustup",
         "containment": "processcontainer",
         "process": {
             "commandLine": command_line,
@@ -513,29 +513,26 @@ pub fn find_mxc_exec(user_root: &Path, global_root: &Path) -> Option<PathBuf> {
 
 const RUST_CARGO_REPO: &str = "darbotlm/rust_cargo";
 
-/// Install a darbot-<ver> toolchain via darbotlm/rust_cargo's verified installer.
-fn install_darbot(
+fn darbot_install_command(
     rustup: &RustupApp,
     toolchain: &str,
     targets: &[String],
-    session: &Session,
-) -> Result<i32> {
+) -> Result<Command> {
     let script = format!(
         r#"$ErrorActionPreference = 'Stop'
-$dir = Join-Path ([IO.Path]::GetTempPath()) 'bagger-rust_cargo'
+$dir = Join-Path ([IO.Path]::GetTempPath()) 'scooper-rust_cargo'
 New-Item -ItemType Directory -Force $dir | Out-Null
-$h = @{{ 'User-Agent' = 'bagger'; Accept = 'application/vnd.github.raw' }}
+$h = @{{ 'User-Agent' = 'scooper'; Accept = 'application/vnd.github.raw' }}
 $t = $env:RUST_CARGO_TOKEN; if (-not $t) {{ $t = $env:GH_TOKEN }}; if (-not $t) {{ $t = $env:GITHUB_TOKEN }}
 if (-not $t -and (Get-Command gh -ErrorAction SilentlyContinue)) {{ $t = (gh auth token 2>$null) }}
 if ($t) {{ $h.Authorization = "Bearer $t"; $env:RUST_CARGO_TOKEN = $t }}
 foreach ($f in 'RustCargo.Common.ps1', 'Install-RustCargoToolchain.ps1') {{
   Invoke-WebRequest -UseBasicParsing -Headers $h -OutFile (Join-Path $dir $f) -Uri "https://api.github.com/repos/{repo}/contents/scripts/$f`?ref=main"
 }}
-& (Join-Path $dir 'Install-RustCargoToolchain.ps1') -Toolchain '{toolchain}' -AdditionalTargets '{targets}'
+[string[]]$additionalTargets = ConvertFrom-Json -InputObject $env:SCOOPER_RUSTUP_TARGETS
+& (Join-Path $dir 'Install-RustCargoToolchain.ps1') -Toolchain $env:SCOOPER_RUSTUP_TOOLCHAIN -AdditionalTargets $additionalTargets
 "#,
-        repo = RUST_CARGO_REPO,
-        toolchain = toolchain,
-        targets = targets.join(",")
+        repo = RUST_CARGO_REPO
     );
     let mut cmd = rustup.command(Path::new("powershell.exe"));
     cmd.args([
@@ -545,7 +542,20 @@ foreach ($f in 'RustCargo.Common.ps1', 'Install-RustCargoToolchain.ps1') {{
         "-Command",
         &script,
     ])
-    .env("RUST_CARGO_HOME", rustup.persist.join("rust_cargo"));
+    .env("RUST_CARGO_HOME", rustup.persist.join("rust_cargo"))
+    .env("SCOOPER_RUSTUP_TOOLCHAIN", toolchain)
+    .env("SCOOPER_RUSTUP_TARGETS", serde_json::to_string(targets)?);
+    Ok(cmd)
+}
+
+/// Install a darbot-<ver> toolchain via darbotlm/rust_cargo's verified installer.
+fn install_darbot(
+    rustup: &RustupApp,
+    toolchain: &str,
+    targets: &[String],
+    session: &Session,
+) -> Result<i32> {
+    let mut cmd = darbot_install_command(rustup, toolchain, targets)?;
     if let Some(tok) = session.config().gh_token() {
         cmd.env("RUST_CARGO_TOKEN", tok);
     }
@@ -572,7 +582,7 @@ pub fn execute(args: Args, session: &Session) -> Result<()> {
     }
     let Some(r) = found else {
         anyhow::bail!(
-            "rustup is not installed{}. Run 'bagger install rustup' (or rustup-msvc / rustup-gnu).",
+            "rustup is not installed{}. Run 'scooper install rustup' (or rustup-msvc / rustup-gnu).",
             if args.global { " globally" } else { "" }
         );
     };
@@ -703,7 +713,7 @@ pub fn execute(args: Args, session: &Session) -> Result<()> {
             );
             let json = serde_json::to_string_pretty(&cfg)?;
             let wxc = find_mxc_exec(&user_root, &global_root);
-            let cfg_path = temp.join(format!("bagger-rustup-{}.json", std::process::id()));
+            let cfg_path = temp.join(format!("scooper-rustup-{}.json", std::process::id()));
             if dry_run {
                 println!("{json}");
                 println!(
@@ -716,7 +726,7 @@ pub fn execute(args: Args, session: &Session) -> Result<()> {
                 return Ok(());
             }
             let Some(wxc) = wxc else {
-                anyhow::bail!("MXC executor not found. Run 'bagger install mxc'.");
+                anyhow::bail!("MXC executor not found. Run 'scooper install mxc'.");
             };
             std::fs::write(&cfg_path, json)?;
             let status = Command::new(&wxc).arg(&cfg_path).status();
@@ -783,7 +793,7 @@ fn doctor(r: Option<&RustupApp>, user_root: &Path, global_root: &Path) -> Result
     match find_mxc_exec(user_root, global_root) {
         Some(p) => println!("ok    MXC executor: {}", p.display()),
         None => println!(
-            "info  MXC executor not found ('bagger install mxc' enables 'bagger rustup mxc')"
+            "info  MXC executor not found ('scooper install mxc' enables 'scooper rustup mxc')"
         ),
     }
     if !ok {
@@ -802,7 +812,7 @@ mod tests {
 
     fn tmp(name: &str) -> PathBuf {
         let d =
-            std::env::temp_dir().join(format!("bagger-rustup-test-{name}-{}", std::process::id()));
+            std::env::temp_dir().join(format!("scooper-rustup-test-{name}-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&d);
         std::fs::create_dir_all(&d).unwrap();
         d
@@ -857,6 +867,54 @@ mod tests {
         ] {
             assert!(!is_darbot_toolchain(n), "{n}");
         }
+    }
+
+    #[test]
+    fn darbot_install_keeps_values_out_of_powershell_source() {
+        let r = RustupApp::at(Path::new("C:\\scoop"), "rustup", false);
+        let toolchain = "darbot-1.100.0'; throw 'injected";
+        let targets = [
+            "x86_64-pc-windows-msvc".to_string(),
+            "wasm32-unknown-unknown'; throw 'injected".to_string(),
+        ];
+        let cmd = darbot_install_command(&r, toolchain, &targets).unwrap();
+        let args: Vec<_> = cmd.get_args().map(|arg| arg.to_string_lossy()).collect();
+        let script = args.windows(2).find(|pair| pair[0] == "-Command").unwrap()[1].as_ref();
+        assert!(script.contains("$env:SCOOPER_RUSTUP_TOOLCHAIN"));
+        assert!(script.contains("$env:SCOOPER_RUSTUP_TARGETS"));
+        assert!(!script.contains(toolchain));
+        assert!(targets.iter().all(|target| !script.contains(target)));
+
+        let env: std::collections::HashMap<_, _> = cmd.get_envs().collect();
+        assert_eq!(
+            env[std::ffi::OsStr::new("SCOOPER_RUSTUP_TOOLCHAIN")],
+            Some(std::ffi::OsStr::new(toolchain))
+        );
+        let encoded_targets = env[std::ffi::OsStr::new("SCOOPER_RUSTUP_TARGETS")]
+            .unwrap()
+            .to_string_lossy();
+        assert_eq!(
+            serde_json::from_str::<Vec<String>>(&encoded_targets).unwrap(),
+            targets
+        );
+    }
+
+    #[test]
+    fn parses_repeated_and_comma_separated_targets() {
+        let args = Args::try_parse_from([
+            "scooper",
+            "install",
+            "darbot-1.100.0",
+            "--target",
+            "target-a,target-b",
+            "--target",
+            "target-c",
+        ])
+        .unwrap();
+        let Some(Cmd::Install { target, .. }) = args.command else {
+            panic!("expected install command");
+        };
+        assert_eq!(target, ["target-a", "target-b", "target-c"]);
     }
 
     #[test]
