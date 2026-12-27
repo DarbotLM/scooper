@@ -33,7 +33,8 @@ One honest edge: each tool only manages its own shim flavor (Scoop writes `.exe`
 ## Trying it changes nothing
 
 ```ps1
-cargo install --locked --path .
+scoop bucket add scooper https://github.com/DarbotLM/scooper-bucket
+scoop install scooper
 ```
 
 Then just run `scooper` in the existing setup — `list`, `status`, `upgrade` all work on the current apps. (Prefer a sandbox? `scooper import` takes a `scoop export` file into a fresh root, buckets auto-added, holds restored.)

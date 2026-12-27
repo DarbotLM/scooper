@@ -2,6 +2,19 @@
 
 Scooper is a native Rust CLI for Windows that reads and manages your Scoop buckets and installed packages. The x64 and ARM64 release archives also include the native Bun runtime.
 
+          scooper 0.1.0 - same buckets, heavy machinery
+```
+
+Scooper is a Rust rewrite of Scoop for Windows. While Scoop feels like a flimsy spoon, scooper is 100 ton highly efficient machine. One native
+binary, no PowerShell startup, working with the Scoop buckets you already use.
+
+Moves mountains. Installs apps.
+
+Scooper is the DarbotLM package-management and repository-understanding
+frontend. Alongside the Scoop-compatible CLI, it exposes a semantic object
+model and spatial knowledge graph for tools and agents.
+
+[![crate](https://img.shields.io/crates/v/scooper)](https://crates.io/crates/scooper)
 [![license][license-badge]](LICENSE)
 
 ![scooper upgrade demo](demo/scooper-upgrade-cut.gif)
@@ -10,8 +23,9 @@ Scooper is a native Rust CLI for Windows that reads and manages your Scoop bucke
 
 - **Speed.** Native binary, no shell startup cost, parallel manifest parsing.
   Numbers below, measured — not projected.
-- **Portable installation.** Extract the release archive and run
-  `scooper.exe`. Keep the adjacent `runtime` directory for Bun.
+- **Zero setup.** One 8.5 MB `.exe`. No execution-policy fiddling: the
+  installer runs in-memory (like Scoop's own), and scooper passes
+  `-ExecutionPolicy Bypass` itself whenever a manifest needs PowerShell.
 - **Compatible.** Reads your existing Scoop buckets, `config.json`, cache,
   and `apps/` layout in place. Set `SCOOP` to your current root and keep
   digging. See the [compatibility table](#compatibility) for exactly
@@ -53,7 +67,7 @@ root. Anything not listed here is not promised.
 | `-g/--global` under `%ProgramData%\scoop` | ✓ (admin) | ✓ (admin-gated) | gate verified; cache stays user-scoped |
 | Hook scripts (`$dir`, `Expand-7zipArchive`, …) | ✓ | ✓ (shipped in `0.1.0-beta.10`) | full hook scope + archive helpers |
 | `SCOOPER_FLAVOR=heavy` progress strings | — | ✓ | opt-in only; default output is script-compatible |
-| Self-update (`update scoop`) | ✓ | — | reinstall via `install.ps1` or `cargo install --locked --path . --force` |
+| Self-update (`update scoop`) | ✓ | — | reinstall via `install.ps1` or `cargo install -f scooper` |
 | Non-Windows | — | — | Windows-only, like Scoop |
 
 ## Install
@@ -78,15 +92,16 @@ iex (iwr -useb https://raw.githubusercontent.com/DarbotLM/scooper/main/scripts/i
 
 ### Install from a local checkout
 
-```powershell
-cargo install --locked --path .
+```ps1
+scoop bucket add scooper https://github.com/DarbotLM/scooper-bucket
+scoop install scooper
 ```
 
 Cargo builds include the embedded JavaScript mode. Commands that use upstream Bun look for the release's adjacent runtime, then for Bun on PATH.
 
-From a checkout, use `.\scripts\toolbox.ps1 Test` to run all workspace tests,
-`.\scripts\toolbox.ps1 Package` to create the release archive, or
-`.\scripts\toolbox.ps1 Launch` to open CLI help.
+```sh
+cargo install scooper
+```
 
 ### Migrating from Scoop
 
@@ -176,6 +191,7 @@ Commands:
   depends      Show dependencies for a package
   download     Download a package without installing it
   export       Export list of installed apps to stdout (JSON)
+  graph        Build and query Scooper's semantic repository knowledge graph
   hold         Hold package(s) to disable changes
   home         Browse the homepage of a package
   import       Import apps from an export file (or stdin) and install them
@@ -218,6 +234,32 @@ Notable extras beyond stock Scoop parity:
 
 See [SCOOP_FEATURES.md](SCOOP_FEATURES.md) for the full Scoop-vs-scooper feature comparison.
 
+## DarbotLM semantic graph and agent integration
+
+`scooper graph [ROOT]` indexes the repository tree into versioned
+`scooper.semantic.v1` JSON. Nodes represent repositories, directories,
+crates, source files, symbols, tests, workflows, documents, integrations, and
+agents. Relationships preserve containment and source definitions with
+repository-relative paths and line numbers. Generated directories such as
+`target`, `node_modules`, and `dist` are excluded.
+
+```sh
+# Emit a Bitscoop-compatible graph document.
+scooper graph .
+
+# Retrieve provenance relevant to a symbol, file, or topic.
+scooper graph . --query "package sync"
+```
+
+The API is available as
+`scoop_rs::knowledge::SpatialKnowledgeGraph`. `agent_context` returns matches
+and direct graph evidence; `bitscoop_document` and `from_bitscoop` provide the
+stable interchange envelope for
+[DarbotLM/bitscoop](https://github.com/DarbotLM/bitscoop). The specialized
+Scooper SWE agent is read-only: it supplies code, documentation, workflow, and
+test provenance and never executes package-management commands during graph
+generation. Consumers should negotiate compatibility using `schema`.
+
 ## Configuration
 
 Scooper reads the same `config.json` keys that Scoop uses, so a pre-existing Scoop
@@ -255,14 +297,15 @@ cargo build --release
 
 ## Acknowledgments
 
-Scooper grew out of [hok](https://github.com/chawyehsu/hok) by Chawye Hsu,
+Scooper is maintained as part of [DarbotLM](https://github.com/DarbotLM) and
+grew out of [hok](https://github.com/chawyehsu/hok) by Chawye Hsu,
 which laid the foundation (core library, early commands, architecture);
 it was renamed, brought to full Scoop parity, and released as 1.0 from
 there. Upstream behavior is defined by [Scoop](https://github.com/ScoopInstaller/Scoop).
 
 ## License
 
-**scooper** © [Vincent Mathis](https://github.com/vincentmathis). Released under the [Apache-2.0](LICENSE) license.
+**scooper** © DarbotLM Contributors. Released under the [Apache-2.0](LICENSE) license.
 For licenses of sub crates, see [COPYING](COPYING).
 
 [license-badge]: https://img.shields.io/github/license/DarbotLM/scooper

@@ -42,6 +42,7 @@ mod env;
 mod error;
 mod event;
 mod internal;
+pub mod knowledge;
 mod manifest_cache;
 mod package;
 mod persist;

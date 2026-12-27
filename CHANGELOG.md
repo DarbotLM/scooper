@@ -4,6 +4,9 @@
 
 * Add an embedded Rust JavaScript runtime for `scooper bun --native`, including
   evaluation, printing, file and stdin execution, and `Bun.escapeHTML`.
+* Add `scooper rustup` support for Scoop-managed Rust toolchains and sandboxed
+  MXC builds.
+* Add semantic graph indexing and agent-oriented repository intelligence.
 
 ## [1.3.1](https://github.com/DarbotLM/scooper/compare/v1.3.0...v1.3.1) (2026-11-03)
 

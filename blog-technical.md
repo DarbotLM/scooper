@@ -66,4 +66,4 @@ Three things bit, all worth knowing if you use `clap_complete`:
 
 All of this came from one loop: read the upstream PowerShell source for a flow, diff it against the Rust, write the missing piece, prove it with a unit test *and* a live run. The repo keeps the scoreboard as `SCOOP_FEATURES.md` — every command and manifest field, implemented or missing, with evidence. And two honest edges I won't sand down: scooper writes `.cmd` shims where Scoop writes `.exe` (each tool only manages its own flavor on a shared root), and dynamic completion needs PS 7+.
 
-If you run Scoop on Windows: `cargo install --locked --path .`, then try to break parity. The ledger tells you what's covered; anything you find becomes the next entry.
+If you run Scoop on Windows: `scoop bucket add scooper https://github.com/DarbotLM/scooper-bucket && scoop install scooper`, then try to break parity. The ledger tells you what's covered; anything you find becomes the next entry.

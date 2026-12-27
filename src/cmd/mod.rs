@@ -20,6 +20,7 @@ mod create;
 mod depends;
 mod download;
 mod export;
+mod graph;
 mod hold;
 mod home;
 mod import;
@@ -89,6 +90,7 @@ pub enum Command {
     Depends(depends::Args),
     Download(download::Args),
     Export(export::Args),
+    Graph(graph::Args),
     Hold(hold::Args),
     Home(home::Args),
     Import(import::Args),
@@ -160,6 +162,7 @@ pub fn start() -> Result<()> {
         Command::Depends(args) => depends::execute(args, &session),
         Command::Download(args) => download::execute(args, &session),
         Command::Export(args) => export::execute(args, &session),
+        Command::Graph(args) => graph::execute(args),
         Command::Hold(args) => hold::execute(args, &session),
         Command::Home(args) => home::execute(args, &session),
         Command::Import(args) => import::execute(args, &session),

@@ -25,7 +25,6 @@ Command provenance: all 28 upstream commands are implemented (`help` is served b
 | `scooper list` | [x] | List installed apps; supports `--upgradable` (incl. stale nightlies) |
 | `scooper prefix <app>` | [x] | Show installation path for an app |
 | `scooper reset <app>` | [x] | Reset an installed package to a specific version or re-extract; `current` removal is junction-aware with readonly handling (os error 183 class) |
-| `scooper rustup` | [x] | (extension) Manage toolchains of a Scoop-installed rustup (rustup/rustup-msvc/rustup-gnu) with its persisted CARGO_HOME/RUSTUP_HOME: status, list, install (incl. pinned `darbot-<ver>` from darbotlm/rust_cargo), uninstall, default, update, override, component, target, which, run, doctor; `mxc` runs cargo inside an MXC process container (network denied by default, toolchains read-only) |
 | `scooper search <query>` | [x] | Matches names + binaries by default (stem/alias, like upstream; matched bins shown when the name didn't hit); `--with-description` adds descriptions, `--explicit` for literal matching; falls back to not-yet-added known buckets via GitHub API; exits 1 with `No matches found.` |
 | `scooper status` | [x] | Show held, upgradable (incl. stale nightlies), and running apps |
 | `scooper unhold <app>` | [x] | Remove hold from apps |
@@ -355,12 +354,12 @@ Manifest fields from the [Scoop schema](https://github.com/ScoopInstaller/Scoop/
 
 | Feature | Status | Notes |
 | :--- | :---: | :--- |
-| `cargo install --locked --path .` | [x] | Install from the checkout |
+| `cargo install scooper` | [x] | Install from crates.io |
 | `scripts/install.ps1` | [x] | One-liner PowerShell installer: `iwr -useb https://raw.githubusercontent.com/DarbotLM/scooper/main/scripts/install.ps1 \| iex` |
 | GitHub Actions CI | [x] | Lint (fmt+clippy), test matrix (x64/i686/arm64), release build, auto-release via `release-please` |
 | Release artifacts | [x] | `scooper-x86_64/i686/aarch64-pc-windows-msvc.zip` attached to GitHub releases |
 | Scoop bucket | [~] | Published as `scripts/install.ps1` one-liner; dedicated `scooper` bucket (`scoop bucket add scooper …`) not yet created |
-| winget package | [~] | Not yet published (would require community maintainer approval of a `vincentmathis.scooper` manifest) |
+| winget package | [~] | Not yet published (requires a `DarbotLM.scooper` manifest) |
 
 ## Notes
 
